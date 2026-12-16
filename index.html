@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Navi-IA</title><link rel="stylesheet" href="/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/config.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header><div class="brand"><div class="logo">N</div><div><h1>Navi-IA</h1><p>Ton assistant personnel</p></div></div><div id="status" class="status">Connexion…</div></header>
+    <section id="auth" class="panel auth">
+      <h2>Bienvenue sur Navi-IA</h2><p>Connecte-toi ou crée ton compte pour retrouver tes conversations.</p>
+      <label>Adresse e-mail<input id="email" type="email" autocomplete="email" placeholder="toi@exemple.fr"></label>
+      <label>Mot de passe<input id="password" type="password" autocomplete="current-password" placeholder="6 caractères minimum"></label>
+      <div class="actions"><button id="login">Se connecter</button><button id="signup" class="secondary">Créer un compte</button></div>
+      <p id="authMsg" class="message"></p>
+    </section>
+    <section id="app" class="workspace hidden">
+      <aside class="sidebar"><button id="newChat">＋ Nouvelle discussion</button><div class="sideTitle">MES CONVERSATIONS</div><div id="conversationList"></div><button id="logout" class="secondary logout">Se déconnecter</button></aside>
+      <section class="chat">
+        <div class="chatTop"><div><strong id="chatTitle">Nouvelle discussion</strong><small id="modelInfo">Modèle local · Qwen 0.6B</small></div><select id="model"><option value="qwen3:0.6b">Qwen3 0.6B</option></select></div>
+        <div id="messages" class="messages"><div class="welcome"><div class="welcomeIcon">✦</div><h2>Que veux-tu faire aujourd'hui ?</h2><p>Pose une question à Navi-IA.</p></div></div>
+        <form id="chatForm" class="composer"><textarea id="prompt" rows="1" placeholder="Écris ton message…" required></textarea><button id="send" type="submit">Envoyer</button></form>
+        <p class="footnote">L'IA fonctionne sur le PC où Ollama est installé. Garde ce PC allumé pour l'utiliser depuis un autre appareil.</p>
+      </section>
+    </section>
+  </main><script src="/app.js"></script>
+</body></html>

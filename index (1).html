@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navi-IA, assistant IA gratuit en français</title>
+<meta name="description" content="Navi-IA : discutez, parlez, créez des images et des fichiers, gratuitement dans votre navigateur.">
+<link rel="icon" href="logo.svg">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font:18px/1.6 Nunito,system-ui,sans-serif;color:#23264a;background:var(--fond,#ffe2df)}
+header,main,footer{max-width:900px;margin:auto;padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+header span{display:flex;align-items:center;gap:10px}
+h1,h2{font-family:Fraunces,Georgia,serif;line-height:1.15}
+h1{font-size:clamp(2.3rem,7vw,4rem);margin:48px 0 12px}
+.btn{display:inline-block;font:700 1rem Nunito,sans-serif;background:#23264a;color:#fff;border:0;border-radius:999px;padding:12px 24px;cursor:pointer;text-decoration:none}
+dl{background:#fff;border-radius:24px;padding:8px 24px;margin:40px 0}
+dt{font-weight:700;margin-top:16px}
+dd{margin:0 0 16px}
+dialog{border:0;border-radius:24px;padding:24px;width:min(440px,86vw);color:#23264a}
+details{margin:8px 0}
+summary{font-weight:700;cursor:pointer}
+footer{text-align:center;font-size:.85em}
+</style>
+</head>
+<body>
+<header><span><img src="logo.svg" alt="" width="44" height="44">Navi-IA</span><button class="btn" data-ouvrir>Commencer</button></header>
+<main>
+<h1>Une idée, une question ? Demande à Navi.</h1>
+<p>Navi-IA est un assistant gratuit qui fonctionne dans ton navigateur.</p>
+<button class="btn" data-ouvrir>Commencer</button>
+<h2>Ce que Navi sait faire</h2>
+<dl>
+<dt>Discuter et expliquer</dt><dd>Des réponses en plusieurs langues, avec une IA qui tourne sur ton appareil. Elle peut se tromper.</dd>
+<dt>Parler avec toi</dt><dd>Lecture à voix haute, micro et « Hey Navi » tant que la page est ouverte.</dd>
+<dt>Créer</dt><dd>Des images, de courtes vidéos animées et des fichiers (PDF, Word, Excel, PowerPoint et d’autres).</dd>
+<dt>Garder tes discussions</dt><dd>Un compte sans e-mail, enregistré sur ton appareil.</dd>
+</dl>
+</main>
+<footer>© 2027 Navi-IA. Créé par Énolam3D</footer>
+<dialog id="choix">
+<h2>Comment veux-tu utiliser Navi ?</h2>
+<p><a class="btn" href="app.html">Utiliser en ligne</a></p>
+<p><button class="btn" id="installer" hidden>Installer sur cet appareil</button></p>
+<details><summary>Windows 10 et 11</summary>Ouvre « Utiliser en ligne » dans Chrome ou Edge, puis choisis « Installer » dans la barre d’adresse ou le menu.</details>
+<details><summary>Windows 7 et 8</summary>Non compatible : les navigateurs de ces versions ne peuvent pas faire tourner l’IA de Navi.</details>
+<details><summary>Mac</summary>Chrome ou Edge : menu, puis « Installer ». Safari récent : Fichier, puis « Ajouter au Dock ».</details>
+<details><summary>Linux</summary>Dans Chrome : menu, puis « Installer ». L’IA peut ne pas fonctionner selon la carte graphique.</details>
+<details><summary>iPhone, iPad et Android</summary>Menu Partager ou menu du navigateur, puis « Sur l’écran d’accueil ». L’IA peut être trop lourde pour certains appareils.</details>
+<form method="dialog"><button class="btn">Fermer</button></form>
+</dialog>
+<script>
+const couleurs=["#dff1ff","#ffe3ec","#e4f7df","#fff6cc","#e2f8ee","#fff0c2","#d9f4fb","#ffe8d1","#f8e6d6","#ffe6d2","#ece7fb","#ffe2df"];
+document.body.style.setProperty("--fond",couleurs[new Date().getMonth()]);
+const choix=document.getElementById("choix"),bouton=document.getElementById("installer");
+document.querySelectorAll("[data-ouvrir]").forEach(b=>b.onclick=()=>choix.showModal());
+let invite;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();invite=e;bouton.hidden=false;});
+bouton.onclick=()=>{invite.prompt();bouton.hidden=true;};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

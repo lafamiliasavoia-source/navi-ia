@@ -24,26 +24,36 @@ dialog{border:0;border-radius:24px;padding:24px;width:min(440px,86vw);color:#232
 details{margin:8px 0}
 summary{font-weight:700;cursor:pointer}
 footer{text-align:center;font-size:.85em}
+header,main,footer{max-width:1150px}
+.hero{text-align:center;padding:56px 0}
+h1{font-size:clamp(2.6rem,8vw,5.5rem)}
+h2{font-size:clamp(1.6rem,4vw,2.6rem)}
+dialog h2{font-size:1.4rem}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:40px;align-items:center;min-height:380px;padding:32px 0}
+section:nth-of-type(even) div{order:2}
+@media(max-width:860px){section:nth-of-type(even) div{order:0}}
+section svg{width:100%;height:auto}
 </style>
 </head>
 <body>
 <header><span><img src="logo.svg" alt="" width="44" height="44">Navi-IA</span><button class="btn" data-ouvrir>Commencer</button></header>
 <main>
+<div class="hero">
 <h1>Une idée, une question ? Demande à Navi.</h1>
-<p>Navi-IA est un assistant gratuit qui fonctionne dans ton navigateur.</p>
-<button class="btn" data-ouvrir>Commencer</button>
-<h2>Ce que Navi sait faire</h2>
-<dl>
-<dt>Discuter et expliquer</dt><dd>Des réponses en plusieurs langues, avec une IA qui tourne sur ton appareil. Elle peut se tromper.</dd>
-<dt>Parler avec toi</dt><dd>Lecture à voix haute, micro et « Hey Navi » tant que la page est ouverte.</dd>
-<dt>Créer</dt><dd>Des images, de courtes vidéos animées et des fichiers (PDF, Word, Excel, PowerPoint et d’autres).</dd>
-<dt>Garder tes discussions</dt><dd>Un compte sans e-mail, enregistré sur ton appareil.</dd>
-</dl>
+<p>Ton assistant gratuit, directement dans ton navigateur.</p>
+<p><a class="btn" href="app.html">Utiliser Navi-IA en ligne</a></p>
+<img src="logo.svg" alt="Logo de Navi-IA" width="220" height="220">
+</div>
+<section><div><h2>Pose toutes tes questions</h2><p>Navi répond dans ton navigateur et garde tes discussions sur ton appareil. Elle peut se tromper : vérifie les informations importantes.</p></div><svg viewBox="0 0 400 260" role="img" aria-label="Une discussion avec Navi"><rect width="400" height="260" rx="28" fill="#23264a"/><rect x="40" y="40" width="220" height="60" rx="24" fill="#ffc933"/><rect x="100" y="120" width="260" height="96" rx="24" fill="#fff"/><path d="M128 148h200M128 170h180M128 192h110" stroke="#23264a" stroke-width="8" stroke-linecap="round"/></svg></section>
+<section><div><h2>Parle-lui</h2><p>Utilise le micro ou dis « Hey Navi » quand la page est ouverte. Elle peut lire ses réponses à voix haute.</p></div><svg viewBox="0 0 400 260" role="img" aria-label="Parler avec Navi"><rect width="400" height="260" rx="28" fill="#23264a"/><rect x="166" y="42" width="68" height="120" rx="34" fill="#ff7a68"/><path d="M134 122a66 66 0 00132 0M200 188v32M164 220h72" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/><path d="M90 100v50M60 115v20M310 100v50M340 115v20" stroke="#ffc933" stroke-width="12" stroke-linecap="round"/></svg></section>
+<section><div><h2>Crée des images</h2><p>Décris ce que tu imagines. Tu peux aussi en faire une courte vidéo animée.</p></div><svg viewBox="0 0 400 260" role="img" aria-label="Créer des images"><rect width="400" height="260" rx="28" fill="#23264a"/><rect x="70" y="36" width="260" height="188" rx="20" fill="#fff"/><circle cx="135" cy="92" r="26" fill="#ffc933"/><path d="M86 208l80-86 52 52 40-40 56 74z" fill="#ff7a68"/></svg></section>
+<section><div><h2>Prépare tes fichiers</h2><p>PDF, Word, Excel, PowerPoint et d’autres formats à télécharger.</p></div><svg viewBox="0 0 400 260" role="img" aria-label="Créer des fichiers"><rect width="400" height="260" rx="28" fill="#23264a"/><path d="M120 36h110l50 50v138H120z" fill="#fff"/><path d="M230 36v50h50z" fill="#ffc933"/><path d="M146 122h108M146 150h108M146 178h64" stroke="#ff7a68" stroke-width="12" stroke-linecap="round"/></svg></section>
+<div class="hero"><h2>Prêt à essayer ?</h2><p><a class="btn" href="app.html">Utiliser Navi-IA en ligne</a></p></div>
 </main>
 <footer>© 2027 Navi-IA. Créé par Énolam3D</footer>
 <dialog id="choix">
 <h2>Comment veux-tu utiliser Navi ?</h2>
-<p><a class="btn" href="app.html">Utiliser en ligne</a></p>
+<p><a class="btn" href="app.html">Utiliser Navi-IA en ligne</a></p>
 <p><button class="btn" id="installer" hidden>Installer sur cet appareil</button></p>
 <details><summary>Windows 10 et 11</summary>Ouvre « Utiliser en ligne » dans Chrome ou Edge, puis choisis « Installer » dans la barre d’adresse ou le menu.</details>
 <details><summary>Windows 7 et 8</summary>Non compatible : les navigateurs de ces versions ne peuvent pas faire tourner l’IA de Navi.</details>

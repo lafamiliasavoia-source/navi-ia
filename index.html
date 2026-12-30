@@ -37,6 +37,7 @@ footer{margin-top:auto;padding:32px 0 0 64px!important}
 #liste button.active{background:var(--accent)}
 #menu{position:fixed;top:10px;left:10px;z-index:3}
 @media(min-width:1100px){#cotes{display:flex;padding-top:14px}#menu{display:none}body{padding-left:240px}}
+#bas{position:absolute;top:-52px;left:50%;width:44px;height:44px;margin-left:-22px;border-radius:50%;padding:0;font-size:1.4rem}
 </style>
 </head>
 <body>
@@ -78,6 +79,7 @@ footer{margin-top:auto;padding:32px 0 0 64px!important}
 </div>
 <div id="chat" aria-live="polite"></div>
 <div class="barre">
+<button id="bas" aria-label="Aller en bas" hidden>↓</button>
 <textarea id="q" rows="3" placeholder="Écris ta demande ici" aria-label="Ta demande"></textarea>
 <div class="ligne">
 <select id="mode" aria-label="Que veux-tu ?">
@@ -315,6 +317,13 @@ $("importer").onchange=async()=>{
   }catch(e){$("etat").textContent="Ce fichier n’est pas un compte Navi-IA.";}
 };
 
+const enBas=()=>document.documentElement.scrollHeight-innerHeight-scrollY<120;
+const descendre=()=>scrollTo(0,document.documentElement.scrollHeight);
+const fleche=()=>$("bas").hidden=enBas();
+addEventListener("scroll",fleche);
+new ResizeObserver(fleche).observe($("chat"));
+$("bas").onclick=descendre;
+
 function bulle(texte,moi){
   const d=document.createElement("div");
   if(moi)d.className="moi";
@@ -335,12 +344,14 @@ async function ia(modele,messages,cible,dit){
     if(!w)throw new Error("Le moteur de l’IA est bloqué. Ouvre ton lien github.io (pas un aperçu), ou change de connexion.");
     moteur=new w.MLCEngine({initProgressCallback:p=>suivi.textContent="Chargement de l’IA : "+Math.round(p.progress*100)+" %. Ne ferme pas la page."});
   }
+  const gpu=await navigator.gpu.requestAdapter();
+  if(gpu?.features.has("shader-f16"))modele=modele.replace("q4f32","q4f16");
   if(charge!==modele){charge="";await moteur.reload(modele);charge=modele;}
   $("etat").textContent="Navi-IA écrit…";
   const flux=await moteur.chat.completions.create({messages,stream:true,max_tokens:1500,temperature:0.6});
   let t="",lu=0;
   if(dit&&synth)synth.cancel();
-  for await(const m of flux){t+=m.choices[0]?.delta?.content||"";cible.textContent=t;
+  for await(const m of flux){const suivre=enBas();t+=m.choices[0]?.delta?.content||"";cible.textContent=t;if(suivre)descendre();
     // lit chaque phrase dès qu'elle est terminée
     let fin;
     while(dit&&(fin=t.slice(lu).match(/^[\s\S]*?(?:[.!?](?=\s)|\n)/))){dire(fin[0]);lu+=fin[0].length;}

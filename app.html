@@ -40,6 +40,8 @@ footer{text-align:center;font-size:.8em}
 .rang{display:flex;gap:4px;margin-bottom:6px}
 #liste .rang button{width:auto;margin:0;padding:6px}
 #liste .rang button:first-child{flex:1;min-width:0}
+#chat details{color:#5f6270;font-size:.9em;margin:8px 6px;white-space:normal}
+#chat summary{cursor:pointer;list-style:none}
 </style></head><body>
 <button id="menu" aria-label="Mes discussions">☰</button>
 <aside id="cotes"><button id="nouvelle">Nouvelle discussion</button><div id="liste"></div>
@@ -50,6 +52,8 @@ footer{text-align:center;font-size:.8em}
 <div id="chat" aria-live="polite"></div>
 <div class="barre">
 <button id="bas" aria-label="Aller en bas" hidden>↓</button>
+<div class="ligne"><button id="plus" aria-label="Ajouter des fichiers">+</button><small id="choisis"></small><button id="vider" hidden>Retirer</button></div>
+<div class="ligne" id="ajout" hidden><label>Fichiers <input id="fichiers" type="file" multiple></label><label>Dossier <input id="dossier" type="file" webkitdirectory></label></div>
 <textarea id="q" rows="2" placeholder="Écris ta demande ici"></textarea>
 <div class="ligne">
 <select id="mode"><option value="chat">Recherche Wikipédia</option><option value="image">Photo</option><option value="video">Vidéo animée d’une photo</option><option value="fichier">Fichier</option></select>
@@ -83,6 +87,8 @@ footer{text-align:center;font-size:.8em}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script type="module">
 // Couleurs de janvier à décembre : [fond, accent]
 const mois=[["#dff1ff","#8fd0ff"],["#ffe3ec","#ffa9c2"],["#e4f7df","#a5e090"],["#fff6cc","#ffdf4d"],["#e2f8ee","#8fe0bd"],["#fff0c2","#ffc933"],["#d9f4fb","#72d3ea"],["#ffe8d1","#ffb766"],["#f8e6d6","#e5a877"],["#ffe6d2","#ff9d5c"],["#ece7fb","#bcacf0"],["#ffe2df","#ff8f85"]];
@@ -242,8 +248,17 @@ try{if(localStorage.getItem("navi-libre")){$("libre").checked=true;$("etat").tex
 document.onvisibilitychange=()=>{if(!document.hidden&&$("libre").checked){eveil();demarrer();}};
 
 const SITES={youtube:"https://www.youtube.com",gmail:"https://mail.google.com",google:"https://www.google.com",maps:"https://maps.google.com",whatsapp:"https://web.whatsapp.com",agenda:"https://calendar.google.com",facebook:"https://www.facebook.com",instagram:"https://www.instagram.com"};
+const PROGRAMMES=["calculatrice","blocnotes","paint","explorateur","documents","telechargements","parametres"];
 function ouvrir(q,boite){
   const m=$("applis").checked&&q.match(/^(ouvre|lance)\s+(.+?)[.!]?$/i);
+  const nom=m?simple(m[2]).replace(/^(la |le |les |l['’]|mes |mon )/,"").replace(/[- ]/g,""):"";
+  if(PROGRAMMES.includes(nom)){
+    noter("Exécution d’une commande","A exécuté une commande : ouvrir "+m[2]);
+    boite.textContent="Confirme dans la fenêtre du navigateur. Si rien ne se passe, installe les actions Windows : ";
+    const a=document.createElement("a");a.href="navi:"+nom;a.textContent="réessayer";boite.append(a);
+    location.href=a.href;
+    return true;
+  }
   const url=m&&SITES[m[2].toLowerCase()];
   if(!url)return false;
   boite.textContent="J’ouvre "+m[2]+". Si rien ne s’ouvre, clique ici : ";
@@ -325,9 +340,46 @@ const REPONSES=[
 ];
 // Questions de connaissance : réponse tirée de Wikipédia
 let savoir,photo;
+// Suite de discussion : retrouve le dernier article cité
+function dernierSujet(){
+  const d=boite().discussions.find(x=>x.id===courante);
+  for(const m of [...(d?d.msgs:[])].reverse()){
+    const a=m.t.match(/article « (.+?) » \((https:\/\/[a-z]{2}\.wikipedia\.org)\/\?curid=(\d+)\)/);
+    if(a)return {titre:a[1],site:a[2],id:a[3]};
+  }
+  return null;
+}
+async function suite(q,s){
+  noter("Lecture de l’article","A lu un article : "+s.titre);
+  const syn={"né":["né ","née ","naît","naissance"],"mort":["mort","meurt","décès"],"mange":["nourri","aliment","mange"],"vit":["vit ","habitat","réside"]};
+  const vides=/^(quand|comment|pourquoi|combien|quel|quelle|est-il|est-elle|elle|elles|dans|avec|pour|cette|sont|aussi|peux|dire|plus)$/;
+  const cles=(q.toLowerCase().match(/[a-zà-ÿ-]+/g)||[]).flatMap(x=>x.split("-")).flatMap(m=>{
+    const k=m.replace(/e?s?$/,"");
+    return syn[m]||syn[k]||(m.length>3&&!vides.test(m)?[m.slice(0,5)]:[]);
+  });
+  if(!cles.length)return null;
+  try{
+    const j=await (await fetch(s.site+"/w/api.php?action=query&prop=extracts&explaintext&format=json&origin=*&pageids="+s.id)).json();
+    const phrases=j.query.pages[s.id].extract.replace(/=+[^=\n]+=+/g,"").split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý])|\n+/);
+    const bons=phrases.map((p,i)=>({p,i,n:cles.filter(c=>(p.toLowerCase()+" ").includes(c)).length}))
+      .filter(x=>x.n).sort((a,b)=>b.n-a.n||a.i-b.i).slice(0,3).sort((a,b)=>a.i-b.i);
+    return bons.length?bons.map(x=>x.p).join(" ")+"\n\nSource : Wikipédia, article « "+s.titre+" » ("+s.site+"/?curid="+s.id+")":null;
+  }catch(e){return null;}
+}
 async function chercher(q){
+  const avant=dernierSujet();
+  if(avant){
+    if(/^(lui|elle|eux|elles|ça|cela)[ ?!.]*$/i.test(q))q=avant.titre;
+    else if(/^et |(^|[ -])(il|elle|ils|elles|son|sa|ses|lui|leur|leurs|ça|cela)([ ?!.,]|$)/i.test(q)){
+      const rep=await suite(q,avant);
+      if(rep)return rep;
+      if(!/^et /i.test(q))return null;
+      q=q.slice(3);
+    }
+  }
   const sujet=q.replace(/^(?:écris|rédige|fais|fait|donne|montre)(?:[- ]moi)? (?:un (?:texte|résumé) sur |des infos sur )?/i,"").replace(/^(qui (est|était|etait|a)|c['’]est quoi|qu['’]est[- ]ce qu(e |['’])(c['’]est )?|quel(le)?s? (est|sont)|où (est|se trouve)|définis|parle[- ]moi d(e |['’]))\s*/i,"").replace(/^(un |une |le |la |les |l['’])/i,"").replace(/[?!. ]+$/,"");
   if(!sujet)return null;
+  noter("Recherche sur Wikipédia","A recherché sur Wikipédia : "+sujet);
   const site="https://"+$("langue").value.slice(0,2)+".wikipedia.org";
   try{
     const j=await (await fetch(site+"/w/api.php?action=query&generator=search&gsrlimit=1&prop=extracts|pageimages&piprop=thumbnail&pithumbsize=768&exintro&explaintext&format=json&origin=*&gsrsearch="+encodeURIComponent(sujet))).json();
@@ -362,6 +414,7 @@ function charger(blob){
 
 // Vidéo : un zoom animé de 6 secondes sur une image générée
 async function video(img){
+  noter("Création de la vidéo","A créé une vidéo");
   const c=document.createElement("canvas");c.width=c.height=720;
   const x=c.getContext("2d");x.drawImage(img,0,0,720,720);
   const rec=new MediaRecorder(c.captureStream(30)),morceaux=[];
@@ -379,6 +432,7 @@ async function video(img){
 }
 
 async function fichier(texte,ext,boite){
+  noter("Création du fichier","A créé un fichier : ."+ext);
   const nom="navi-ia."+ext;
   if(ext==="pdf"){
     const d=new jspdf.jsPDF();let y=15;
@@ -402,6 +456,96 @@ async function fichier(texte,ext,boite){
   lien(boite,new Blob([texte],{type:"text/plain;charset=utf-8"}),nom);
 }
 
+// Fichiers choisis avec le + : lus sur l'appareil, jamais envoyés
+let docs=[];
+const textes=new Map();
+function ajouter(input){
+  docs.push(...input.files);input.value="";
+  $("choisis").textContent=docs.length+" fichier(s) ajouté(s)";
+  $("vider").hidden=!docs.length;$("ajout").hidden=true;
+}
+$("plus").onclick=()=>$("ajout").hidden=!$("ajout").hidden;
+$("fichiers").onchange=()=>ajouter($("fichiers"));
+$("dossier").onchange=()=>ajouter($("dossier"));
+$("vider").onclick=()=>{docs=[];textes.clear();$("choisis").textContent="";$("vider").hidden=true;$("ajout").hidden=true;};
+
+async function lireTexte(f){
+  if(textes.has(f))return textes.get(f);
+  let t="";
+  const ext=f.name.split(".").pop().toLowerCase();
+  try{
+    if(f.size<=50e6){
+      if(ext==="pdf"){
+        pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+        for(let i=1;i<=pdf.numPages;i++)t+=(await (await pdf.getPage(i)).getTextContent()).items.map(x=>x.str).join(" ")+"\n";
+      }else if(ext==="docx")t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;
+      else if(/^(xlsx|xls|ods)$/.test(ext)){
+        const wb=XLSX.read(await f.arrayBuffer());
+        t=wb.SheetNames.map(n=>XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n");
+      }else if(/^(txt|md|csv|json|html?|xml|js|py|css|log|ini|bat|svg|rtf)$/.test(ext))t=await f.text();
+    }
+  }catch(e){}
+  textes.set(f,t);return t;
+}
+const simple=x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const demandeFichiers=q=>/\b(mes|nos|mon|ma|notre|ces)\s+(\S+\s+)?(fichiers?|dossiers?|documents?|cours|factures?)\b|\bdans (les |le |la )?(fichiers?|dossiers?|documents?)\b/i.test(q)||docs.length>0&&/^(cherche|trouve|retrouve)\b/i.test(q);
+
+async function fouiller(q,boite){
+  if(!docs.length){boite.textContent="Clique sur le bouton + pour choisir les fichiers ou dossiers où chercher.";return;}
+  const vides="cherche trouve retrouve dans mes nos mon ma notre ces les des une est sont fichier fichiers dossier dossiers document documents moi pour avec sur qui que quoi parle".split(" ");
+  const cles=(simple(q).match(/[a-z0-9]+/g)||[]).filter(m=>m.length>2&&!vides.includes(m));
+  if(!cles.length){boite.textContent="Quel mot veux-tu que je cherche ?";return;}
+  const trouves=[];
+  for(const [i,f] of docs.entries()){
+    boite.textContent="Un instant…";
+    noter("Analyse des fichiers ("+(i+1)+" / "+docs.length+")","A analysé des fichiers : "+(f.webkitRelativePath||f.name));
+    const t=await lireTexte(f),nom=f.webkitRelativePath||f.name,tout=simple(nom+" "+t);
+    const n=cles.filter(c=>tout.includes(c)).length;
+    if(!n)continue;
+    const ligne=t.split(/\n|(?<=[.!?])\s/).find(l=>cles.some(c=>simple(l).includes(c)))||"";
+    trouves.push({f,nom,n,ligne:ligne.trim().slice(0,200)});
+  }
+  trouves.sort((a,b)=>b.n-a.n);
+  boite.textContent=trouves.length?trouves.length+" fichier(s) trouvé(s) :":"Je n’ai rien trouvé dans les fichiers choisis.";
+  for(const x of trouves.slice(0,30)){
+    const bloc=document.createElement("div");
+    bloc.textContent="\n📄 "+x.nom+(x.ligne?"\n"+x.ligne:"")+"\n";
+    lien(bloc,x.f,x.f.name);boite.append(bloc);
+  }
+}
+
+// Étapes affichées en gris, dépliables
+let pas=null;
+function noter(enCours,fait){
+  if(!pas)return;
+  pas.hidden=false;
+  pas.firstChild.textContent=enCours+"…";
+  const l=document.createElement("div");l.textContent=fait;pas.append(l);
+  pas.faits.add(fait.split(" : ")[0]);
+}
+function finirEtapes(){
+  if(pas&&pas.faits.size)pas.firstChild.textContent=[...pas.faits].join(", ")+" ›";
+  pas=null;
+}
+function commande(q,boite){
+  const [nom,...reste]=q.slice(1).split(" "),arg=reste.join(" ").trim();
+  noter("Exécution d’une commande","A exécuté une commande : /"+nom);
+  if(nom==="heure")boite.textContent="Il est "+new Date().toLocaleTimeString("fr-FR")+".";
+  else if(nom==="date")boite.textContent="Nous sommes le "+new Date().toLocaleDateString("fr-FR",{dateStyle:"full"})+".";
+  else if(nom==="calc"){
+    const e=arg.replace(/,/g,".").replace(/[x×]/g,"*").replace(/÷/g,"/");
+    let res;
+    // seuls les chiffres et les signes de calcul sont acceptés
+    if(/^[\d\s+\-*/().]+$/.test(e))try{res=Function('"use strict";return ('+e+')')();}catch(x){}
+    boite.textContent=Number.isFinite(res)?arg+" = "+res.toLocaleString("fr-FR"):"Calcul non compris. Exemple : /calc (12+8)*3";
+  }else if(nom==="ouvre"&&SITES[arg.toLowerCase()]){
+    boite.textContent="Clique pour ouvrir : ";
+    const a=document.createElement("a");a.href=SITES[arg.toLowerCase()];a.target="_blank";a.rel="noopener";a.textContent=arg;boite.append(a);
+    window.open(a.href,"_blank","noopener");
+  }else boite.textContent="Commandes :\n/heure\n/date\n/calc 12*4\n/ouvre youtube\n/aide";
+}
+
 async function envoyer(){
   const q=$("q").value.trim();
   let mode=$("mode").value,desc=q;
@@ -412,6 +556,8 @@ async function envoyer(){
   $("go").disabled=true;$("entrer").disabled=true;$("q").value="";
   bulle(q,true);
   const r=bulle("Un instant…");
+  pas=document.createElement("details");pas.hidden=true;pas.faits=new Set();
+  pas.append(document.createElement("summary"));r.before(pas);
   let d=boite().discussions.find(x=>x.id===courante);
   if(!d){d={id:courante=Date.now(),titre:q.slice(0,40),msgs:[]};boite().discussions.unshift(d);}
   const echange={q,t:"(Pas de réponse enregistrée.)"};
@@ -420,10 +566,14 @@ async function envoyer(){
     if(/(ton|votre) cr[ée]at(eur|rice)|qui (t['’ ]?|vous )(a|as) ?(cr[ée]+e?|fait|fabriqu|développ|conçu|invent)|who (made|created) you/i.test(q)){
       r.textContent="Mon créateur est Énolam3D.";
       if(vocal)parler(r.textContent);
+    }else if(q.startsWith("/")){
+      commande(q,r);
     }else if(REPONSES.some(x=>x[0].test(q))){
       r.textContent=REPONSES.find(x=>x[0].test(q))[1];
       if(vocal)parler(r.textContent);
-    }else if(mode!=="image"&&mode!=="video"&&mode!=="fichier"&&(savoir=await chercher(q))){
+    }else if(demandeFichiers(q)&&!/^(ouvre|lance)\s/i.test(q)){
+      await fouiller(q,r);
+    }else if(mode!=="image"&&mode!=="video"&&mode!=="fichier"&&!/^(ouvre|lance)\s/i.test(q)&&(savoir=await chercher(q))){
       r.textContent=savoir;
       if(vocal)parler(savoir.split("\n\nSource")[0]);
     }else if(ouvrir(q,r)){
@@ -444,15 +594,17 @@ async function envoyer(){
       if(t)await fichier(t,$("format").value,r);
       r.prepend(t?t+"\n\n":"Je n’ai rien trouvé sur Wikipédia pour ce sujet.");
     }else{
-      r.textContent="Je n’ai rien trouvé sur Wikipédia. Essaie avec un sujet précis, par exemple « Marie Curie ».";
+      r.textContent="Je n’ai pas trouvé cette information sur Wikipédia. Essaie avec un sujet précis, par exemple « Marie Curie ».";
       if(vocal)parler(r.textContent);
     }
     echange.t=mode!=="image"&&mode!=="video"&&mode!=="fichier"?r.textContent:"(Demande de "+mode+" : le résultat n’est pas enregistré.)";
-    sauver();
+    if(demandeFichiers(q))echange.t="(Recherche dans tes fichiers : non enregistrée.)";
+    sauver();finirEtapes();
     $("etat").textContent="Source Wikipédia : vérifie les informations importantes.";
   }catch(e){
     r.textContent="Impossible pour le moment. Détail de l’erreur : "+(e.message||e)+"\nMode : "+mode+(location.hostname.endsWith("github.io")?"\nPage : ton site en ligne ("+location.hostname+")":"\nPage : PAS ton site en ligne (aperçu ou fichier). Ouvre ton lien github.io.");
   }
+  finirEtapes();
   $("go").disabled=false;$("entrer").disabled=false;
 }
 $("go").onclick=envoyer;

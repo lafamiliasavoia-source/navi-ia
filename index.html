@@ -66,7 +66,7 @@ footer{text-align:center;font-size:.8em}
 <label>Pseudo affiché <input id="affiche"></label>
 <label>Photo <input id="photo" type="file" accept="image/*"></label>
 <label>Couleur <select id="couleur"><option value="">Selon le mois</option><option value="0">Bleu</option><option value="1">Rose</option><option value="2">Vert</option><option value="3">Jaune</option><option value="4">Menthe</option><option value="5">Or</option><option value="6">Turquoise</option><option value="7">Abricot</option><option value="8">Caramel</option><option value="9">Orange</option><option value="10">Lavande</option><option value="11">Rouge</option></select></label>
-<label>Réponses <select id="longueur"><option value="longue">Détaillées</option><option value="courte">Courtes</option></select></label>
+<label>Réponses <select id="longueur"><option value="courte">Rapides</option><option value="longue">Détaillées (plus lent)</option></select></label>
 </div>
 <div>
 <label><span><input type="checkbox" id="libre"> Mains libres</span></label>
@@ -93,7 +93,7 @@ const IA_PLUS="Llama-3.2-3B-Instruct-q4f32_1-MLC";
 const IA_B="gemma-2-2b-it-q4f32_1-MLC";
 let moteur, charge="", histoire=[], suivi;
 
-let consigne="Tu es Navi-IA. Réponds directement, sans introduction, avec une réponse longue et complète : explications et exemples.\n\n";
+let consigne="Tu es Navi-IA. Réponds directement, sans introduction, en 120 mots environ.\n\n";
 let compte=null;
 const lire=c=>{try{return JSON.parse(localStorage.getItem(c));}catch(e){return null;}};
 const ecrire=(c,v)=>{try{localStorage.setItem(c,JSON.stringify(v));}catch(e){$("info").textContent="Ce navigateur ne permet pas d’enregistrer.";}};
@@ -104,7 +104,7 @@ function appliquer(){
   const p=compte.prefs,[f,a]=mois[p.couleur===""?new Date().getMonth():p.couleur];
   document.documentElement.style.setProperty("--fond",f);
   document.documentElement.style.setProperty("--accent",a);
-  consigne=p.longueur!=="courte"?base:"Tu es Navi-IA. Réponds en quelques phrases claires, sans introduction.\n\n";
+  consigne=p.longueur==="longue"?base:"Tu es Navi-IA. Réponds directement, sans introduction, en 120 mots environ.\n\n";
   const nom=p.affiche||compte.n;
   $("nom").textContent="Bonjour "+nom;
   $("rond").style.backgroundImage=p.photo?"url("+p.photo+")":"";
@@ -144,7 +144,7 @@ async function connexion(){
   const h=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(n+":"+m)))).join("-");
   const c=lire("navi:"+n);
   if(c&&c.h!==h){$("info").textContent="Mot de passe incorrect pour ce pseudo.";return;}
-  compte={...c,n,h,prefs:{couleur:"",longueur:"longue",affiche:"",photo:"",...c?.prefs}};
+  compte={...c,n,h,prefs:{couleur:"",longueur:"courte",affiche:"",photo:"",...c?.prefs}};
   ecrire("navi:"+n,compte);
   $("mdp").value="";$("chat").textContent="";
   // anciens chats convertis en discussion
@@ -321,17 +321,17 @@ async function ia(modele,messages,cible,dit){
   if(gpu?.features.has("shader-f16"))modele=modele.replace("q4f32","q4f16");
   if(charge!==modele){charge="";await moteur.reload(modele);charge=modele;}
   $("etat").textContent="Navi-IA écrit…";
-  const flux=await moteur.chat.completions.create({messages,stream:true,max_tokens:900,temperature:0.6});
+  const flux=await moteur.chat.completions.create({messages,stream:true,max_tokens:1200,temperature:0.6});
   let t="",lu=0;
   if(dit&&synth)synth.cancel();
-  const minuteur=setTimeout(()=>moteur.interruptGenerate(),30000);
+  
   for await(const m of flux){const suivre=enBas();t+=m.choices[0]?.delta?.content||"";cible.textContent=t;if(suivre)descendre();
     // lit chaque phrase dès qu'elle est terminée
     let fin;
     while(dit&&(fin=t.slice(lu).match(/^[\s\S]*?(?:[.!?](?=\s)|\n)/))){dire(fin[0]);lu+=fin[0].length;}
   }
   if(dit)dire(t.slice(lu));
-  clearTimeout(minuteur);
+  
   return t;
 }
 

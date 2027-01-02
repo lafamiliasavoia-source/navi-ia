@@ -52,15 +52,15 @@ footer{text-align:center;font-size:.8em}
 <div id="chat" aria-live="polite"></div>
 <div class="barre">
 <button id="bas" aria-label="Aller en bas" hidden>↓</button>
-<div class="ligne"><button id="plus" aria-label="Ajouter des fichiers">+</button><small id="choisis"></small><button id="vider" hidden>Retirer</button></div>
+<div class="ligne"><small id="choisis"></small><button id="vider" hidden>Retirer</button></div>
 <div class="ligne" id="ajout" hidden><label>Fichiers <input id="fichiers" type="file" multiple></label><label>Dossier <input id="dossier" type="file" webkitdirectory></label></div>
 <textarea id="q" rows="2" placeholder="Écris ta demande ici"></textarea>
 <div class="ligne">
-<select id="mode"><option value="chat">Recherche Wikipédia</option><option value="image">Photo</option><option value="video">Vidéo animée d’une photo</option><option value="fichier">Fichier</option></select>
+<button id="plus" aria-label="Ajouter des fichiers">+</button><select id="mode"><option value="chat">Recherche Wikipédia</option><option value="image">Photo</option><option value="video">Vidéo animée d’une photo</option><option value="fichier">Fichier</option></select>
 <select id="format"><option>pdf</option><option>doc</option><option>xlsx</option><option>pptx</option><option>txt</option><option>md</option><option>csv</option><option>json</option><option>html</option><option>svg</option><option>py</option><option>js</option></select>
 <button id="go">Envoyer</button><button id="son" aria-pressed="false">🔇 Voix</button><button id="micro">🎤 Parler</button>
 </div>
-<small id="etat">Les réponses viennent de Wikipédia.</small>
+<small id="etat"></small>
 </div>
 <footer>© 2027 Navi-IA. Créé par Énolam3D</footer>
 </main>
@@ -207,11 +207,22 @@ $("son").onclick=()=>{
   vocal=!vocal;$("son").textContent=vocal?"🔊 Voix":"🔇 Voix";$("son").setAttribute("aria-pressed",vocal);
   if(!vocal&&synth)synth.cancel();
 };
+let minuterie,alerte;
+function endormir(){clearTimeout(minuterie);attente=false;$("etat").textContent="Navi est en veille.";}
+// le délai de 7 secondes commence quand Navi a fini de parler
+function attendre(){
+  clearTimeout(minuterie);attente=true;
+  if(synth&&synth.speaking){minuterie=setTimeout(attendre,300);return;}
+  $("etat").textContent="Navi t’écoute…";
+  minuterie=setTimeout(endormir,7000);
+}
 function demarrer(){
   if(!Reco){$("etat").textContent="Ce navigateur ne permet pas de parler à Navi. Essaie Chrome, Edge ou Safari.";return;}
   if(ecoute)return;
   ecoute=new Reco();ecoute.lang=$("langue").value;ecoute.continuous=true;
-  ecoute.onresult=e=>{
+  ecoute.onspeechstart=()=>{if(attente&&!(synth&&synth.speaking))clearTimeout(minuterie);};
+  ecoute.onspeechend=()=>{if(attente&&!(synth&&synth.speaking))attendre();};
+  ecoute.onresult=async e=>{
     if(synth&&synth.speaking){
       if(/(navi|navy).{0,8}stop/i.test(e.results[e.results.length-1][0].transcript))synth.cancel();
       return;
@@ -221,15 +232,20 @@ function demarrer(){
     const reveil=t.match(/\b(hey|hé|eh|et|ok)[ ,]*(navi|navy|navie)\b[ ,.!]*/i);
     if(reveil&&$("veille").checked)t=t.slice(reveil.index+reveil[0].length);
     else if(!attente)return;
-    if(!t){attente=true;$("etat").textContent="Oui ? Je t’écoute.";parler("Oui ?");return;}
-    attente=false;$("q").value=t;envoyer();
-    if(!$("veille").checked)ecoute.stop();
+    if(!t){parler("J’écoute.");attendre();return;}
+    clearTimeout(minuterie);attente=false;$("q").value=t;
+    const avant=vocal;vocal=true; // une demande parlée reçoit une réponse parlée
+    await envoyer();
+    vocal=avant;
+    const derniere=$("chat").lastElementChild?.textContent.split("Source :")[0].trim()||"";
+    if(derniere.endsWith("?"))attendre();
+    else if(!$("veille").checked)ecoute?.stop();
   };
   ecoute.onerror=e=>{if(e.error!=="no-speech"&&e.error!=="aborted"){attente=false;$("veille").checked=false;$("etat").textContent="Micro indisponible : "+e.error;}};
   ecoute.onend=()=>{ecoute=null;if(attente||$("veille").checked)setTimeout(demarrer,400);};
   ecoute.start();
 }
-$("micro").onclick=()=>{attente=true;$("etat").textContent="Je t’écoute…";if(synth)synth.cancel();demarrer();};
+$("micro").onclick=()=>{if(synth)synth.cancel();attendre();demarrer();};
 $("veille").onchange=()=>{if($("veille").checked)demarrer();else if(ecoute)ecoute.stop();};
 
 let verrou=null;
@@ -546,6 +562,43 @@ function commande(q,boite){
   }else boite.textContent="Commandes :\n/heure\n/date\n/calc 12*4\n/ouvre youtube\n/aide";
 }
 
+// Minuteurs et alarmes (tant que la page reste ouverte)
+let sonneries=[],audio=null;
+addEventListener("pointerdown",()=>{try{audio=audio||new AudioContext();audio.resume();}catch(e){}});
+function bip(){
+  if(!audio)return;
+  for(let i=0;i<6;i++){
+    const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);
+    o.start(audio.currentTime+i*0.5);o.stop(audio.currentTime+i*0.5+0.25);
+  }
+}
+function programmer(ms,texte){
+  sonneries.push(setTimeout(()=>{bip();bulle("⏰ "+texte);setTimeout(()=>parler(texte),3000);},ms));
+}
+function minuteur(q){
+  const t=q.toLowerCase().replace(/\bune?\b(?= (heure|minute|seconde)s?\b)/g,"1");
+  if(/(annule|arrête|stoppe|supprime).*(minuteur|alarme|réveil)/.test(t)){
+    sonneries.forEach(clearTimeout);sonneries=[];return "Minuteurs et alarmes annulés.";
+  }
+  if(/minuteur|minuterie|timer|compte à rebours/.test(t)){
+    let s=0;
+    for(const [,n,u] of t.matchAll(/(\d+)\s*(heure|h\b|minute|min|seconde|sec)/g))s+=n*(u[0]==="h"?3600:u[0]==="m"?60:1);
+    const apres=t.match(/(\d+)\s*(?:heures?|h)\s*(\d+)$/);if(apres)s+=apres[2]*60;
+    if(!s||s>86400)return "Dis par exemple : minuteur de 10 minutes.";
+    programmer(s*1000,"Ton minuteur est terminé.");
+    return "C’est parti : minuteur de "+[[Math.floor(s/3600),"h"],[Math.floor(s/60)%60,"min"],[s%60,"s"]].filter(x=>x[0]).map(x=>x.join(" ")).join(" ")+".";
+  }
+  const a=t.match(/(?:alarme|réveil|réveille[- ]moi).*?(\d{1,2})\s*(?:h|heures?|:)\s*(\d{1,2})?/);
+  if(a){
+    const h=+a[1],m=+(a[2]||0);
+    if(h>23||m>59)return "Cette heure n’existe pas.";
+    const d=new Date();d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);
+    programmer(d-Date.now(),"C’est l’heure ! Ton alarme sonne.");
+    return "Alarme réglée à "+h+" h "+String(m).padStart(2,"0")+". Garde la page ouverte et l’écran allumé.";
+  }
+  return null;
+}
+
 async function envoyer(){
   const q=$("q").value.trim();
   let mode=$("mode").value,desc=q;
@@ -568,6 +621,10 @@ async function envoyer(){
       if(vocal)parler(r.textContent);
     }else if(q.startsWith("/")){
       commande(q,r);
+    }else if((alerte=minuteur(q))){
+      noter("Réglage","A réglé un minuteur ou une alarme");
+      r.textContent=alerte;
+      if(vocal)parler(alerte);
     }else if(REPONSES.some(x=>x[0].test(q))){
       r.textContent=REPONSES.find(x=>x[0].test(q))[1];
       if(vocal)parler(r.textContent);

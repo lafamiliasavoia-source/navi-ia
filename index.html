@@ -37,6 +37,9 @@ a.dl{display:inline-block;margin-right:10px}
 #menu{position:fixed;top:8px;left:8px;z-index:3}
 @media(min-width:1150px){#cotes{display:block;padding-top:14px}#menu{display:none}body{padding-left:240px}}
 footer{text-align:center;font-size:.8em}
+.rang{display:flex;gap:4px;margin-bottom:6px}
+#liste .rang button{width:auto;margin:0;padding:6px}
+#liste .rang button:first-child{flex:1;min-width:0}
 </style></head><body>
 <button id="menu" aria-label="Mes discussions">☰</button>
 <aside id="cotes"><button id="nouvelle">Nouvelle discussion</button><div id="liste"></div>
@@ -49,11 +52,11 @@ footer{text-align:center;font-size:.8em}
 <button id="bas" aria-label="Aller en bas" hidden>↓</button>
 <textarea id="q" rows="2" placeholder="Écris ta demande ici"></textarea>
 <div class="ligne">
-<select id="mode"><option value="chat">Réponse rapide</option><option value="puissante">IA plus puissante</option><option value="image">Image</option><option value="video">Vidéo animée</option><option value="fichier">Fichier</option></select>
+<select id="mode"><option value="chat">Recherche Wikipédia</option><option value="image">Photo</option><option value="video">Vidéo animée d’une photo</option><option value="fichier">Fichier</option></select>
 <select id="format"><option>pdf</option><option>doc</option><option>xlsx</option><option>pptx</option><option>txt</option><option>md</option><option>csv</option><option>json</option><option>html</option><option>svg</option><option>py</option><option>js</option></select>
 <button id="go">Envoyer</button><button id="son" aria-pressed="false">🔇 Voix</button><button id="micro">🎤 Parler</button>
 </div>
-<small id="etat">La première utilisation télécharge l’IA : plusieurs minutes, en Wi-Fi.</small>
+<small id="etat">Les réponses viennent de Wikipédia.</small>
 </div>
 <footer>© 2027 Navi-IA. Créé par Énolam3D</footer>
 </main>
@@ -66,7 +69,7 @@ footer{text-align:center;font-size:.8em}
 <label>Pseudo affiché <input id="affiche"></label>
 <label>Photo <input id="photo" type="file" accept="image/*"></label>
 <label>Couleur <select id="couleur"><option value="">Selon le mois</option><option value="0">Bleu</option><option value="1">Rose</option><option value="2">Vert</option><option value="3">Jaune</option><option value="4">Menthe</option><option value="5">Or</option><option value="6">Turquoise</option><option value="7">Abricot</option><option value="8">Caramel</option><option value="9">Orange</option><option value="10">Lavande</option><option value="11">Rouge</option></select></label>
-<label>Réponses <select id="longueur"><option value="courte">Rapides</option><option value="longue">Détaillées (plus lent)</option></select></label>
+<label hidden>Réponses <select id="longueur"><option value="courte">Rapides</option><option value="longue">Détaillées (plus lent)</option></select></label>
 </div>
 <div>
 <label><span><input type="checkbox" id="libre"> Mains libres</span></label>
@@ -250,24 +253,39 @@ function ouvrir(q,boite){
 }
 
 let courante=null;
+// sans compte, les discussions sont gardées à part sur cet appareil
+const invite=lire("navi-invite")||{discussions:[]};
+const boite=()=>compte||invite;
+const sauver=()=>ecrire(compte?"navi:"+compte.n:"navi-invite",boite());
 function lister_discussions(){
   $("liste").textContent="";
-  for(const d of compte?compte.discussions:[]){
-    const b=document.createElement("button");b.textContent=d.titre;
-    if(d.id===courante)b.className="active";
-    b.onclick=()=>{ouvrirDiscussion(d.id);$("cotes").classList.remove("ouvert");};
-    $("liste").append(b);
+  for(const d of boite().discussions){
+    const ligne=document.createElement("div");ligne.className="rang";
+    const bouton=(texte,nom,action)=>{const b=document.createElement("button");b.textContent=texte;b.title=nom;b.onclick=action;ligne.append(b);return b;};
+    const t=bouton(d.titre,d.titre,()=>{ouvrirDiscussion(d.id);$("cotes").classList.remove("ouvert");});
+    if(d.id===courante)t.className="active";
+    bouton("✏️","Renommer",()=>{
+      const n=prompt("Nouveau nom de la discussion",d.titre)?.trim();
+      if(n){d.titre=n;sauver();lister_discussions();}
+    });
+    bouton("🗑️","Supprimer",()=>{
+      if($("go").disabled||!confirm("Supprimer « "+d.titre+" » ?"))return;
+      boite().discussions=boite().discussions.filter(x=>x!==d);sauver();
+      if(d.id===courante)ouvrirDiscussion();else lister_discussions();
+    });
+    $("liste").append(ligne);
   }
 }
 function ouvrirDiscussion(id){
   if($("go").disabled)return;
   if(synth)synth.cancel();
-  const d=compte?.discussions.find(x=>x.id===id),msgs=d?d.msgs:[];
+  const d=boite().discussions.find(x=>x.id===id),msgs=d?d.msgs:[];
   courante=d?d.id:null;$("chat").textContent="";
   for(const x of msgs){bulle(x.q,true);bulle(x.t);}
   histoire=msgs.slice(-2).flatMap(x=>[{role:"user",content:x.q},{role:"assistant",content:x.t.slice(0,1500)}]);
   lister_discussions();
 }
+lister_discussions();
 $("menu").onclick=()=>$("cotes").classList.toggle("ouvert");
 $("nouvelle").onclick=()=>{ouvrirDiscussion();$("cotes").classList.remove("ouvert");};
 $("exporter").onclick=()=>{
@@ -302,20 +320,19 @@ const REPONSES=[
   [/^(bonjour|salut|coucou)[ !.]*$/i,"Bonjour ! Comment puis-je t’aider ?"],
   [/^merci( beaucoup)?[ !.]*$/i,"Avec plaisir !"],
   [/qui es[- ]tu|tu es qui|comment t['’]appelles/i,"Je suis Navi-IA, une assistante créée par Énolam3D."],
-  [/que (sais|peux)[- ]tu faire/i,"Je peux discuter, parler, créer des images, de courtes vidéos animées et des fichiers."],
+  [/que (sais|peux)[- ]tu faire/i,"Je cherche dans Wikipédia : réponses, photos, courtes vidéos animées et fichiers. Je peux aussi te les lire."],
   [/plante.*rouges?[- ]gorges?/i,"Pour attirer les rouges-gorges, plante du lierre, du sureau noir, du cornouiller sanguin ou du houx. Ils offrent un abri et des baies. Laisse aussi un coin de feuilles mortes, où ils cherchent des insectes et des vers."]
 ];
 // Questions de connaissance : réponse tirée de Wikipédia
-let savoir;
+let savoir,photo;
 async function chercher(q){
-  const m=q.match(/^(?:qui (?:est|était|etait)|c['’]est quoi|qu['’]est[- ]ce qu(?:e |['’])(?:c['’]est )?|définis|parle[- ]moi d(?:e |['’]))\s*(.+?)\s*\??$/i);
-  if(!m)return null;
-  const sujet=m[1].replace(/^(un |une |le |la |les |l['’])/i,"");
-  if(/^(toi|ton |ta |mon |ma |mes )/i.test(sujet))return null;
+  const sujet=q.replace(/^(?:écris|rédige|fais|fait|donne|montre)(?:[- ]moi)? (?:un (?:texte|résumé) sur |des infos sur )?/i,"").replace(/^(qui (est|était|etait|a)|c['’]est quoi|qu['’]est[- ]ce qu(e |['’])(c['’]est )?|quel(le)?s? (est|sont)|où (est|se trouve)|définis|parle[- ]moi d(e |['’]))\s*/i,"").replace(/^(un |une |le |la |les |l['’])/i,"").replace(/[?!. ]+$/,"");
+  if(!sujet)return null;
   const site="https://"+$("langue").value.slice(0,2)+".wikipedia.org";
   try{
-    const j=await (await fetch(site+"/w/api.php?action=query&generator=search&gsrlimit=1&prop=extracts&exintro&explaintext&format=json&origin=*&gsrsearch="+encodeURIComponent(sujet))).json();
+    const j=await (await fetch(site+"/w/api.php?action=query&generator=search&gsrlimit=1&prop=extracts|pageimages&piprop=thumbnail&pithumbsize=768&exintro&explaintext&format=json&origin=*&gsrsearch="+encodeURIComponent(sujet))).json();
     const page=Object.values(j.query.pages)[0];
+    photo=page.thumbnail?.source||null;
     return page.extract?page.extract+"\n\nSource : Wikipédia, article « "+page.title+" » ("+site+"/?curid="+page.pageid+")":null;
   }catch(e){return null;}
 }
@@ -327,38 +344,6 @@ function bulle(texte,moi){
   return d;
 }
 
-async function ia(modele,messages,cible,dit){
-  if(!navigator.gpu)throw new Error("Ce navigateur n’a pas WebGPU. Essaie une version récente de Chrome ou Edge sur ordinateur.");
-  suivi=cible;
-  cible.textContent="Chargement de l’IA… (plusieurs minutes la première fois)";
-  if(!moteur){
-    let w;
-    for(const adresse of ["https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/lib/index.js","https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm","https://unpkg.com/@mlc-ai/web-llm@0.2.79/lib/index.js"]){
-      try{w=await import(adresse);break;}catch(e){console.warn(adresse,e);}
-    }
-    if(!w)throw new Error("Le moteur de l’IA est bloqué. Ouvre ton lien github.io (pas un aperçu), ou change de connexion.");
-    moteur=new w.MLCEngine({initProgressCallback:p=>suivi.textContent="Chargement de l’IA : "+Math.round(p.progress*100)+" %. Ne ferme pas la page."});
-  }
-  const gpu=await navigator.gpu.requestAdapter();
-  if(gpu?.features.has("shader-f16"))modele=modele.replace("q4f32","q4f16");
-  if(charge!==modele){charge="";await moteur.reload(modele);charge=modele;}
-  $("etat").textContent="Navi-IA écrit…";
-  const flux=await moteur.chat.completions.create({messages,stream:true,max_tokens:2000,temperature:0.6});
-  let t="",lu=0;
-  if(dit&&synth)synth.cancel();
-  
-  for await(const m of flux){const suivre=enBas();t+=m.choices[0]?.delta?.content||"";cible.textContent=t;if(suivre)descendre();
-    // lit chaque phrase dès qu'elle est terminée
-    let fin;
-    while(dit&&(fin=t.slice(lu).match(/^[\s\S]*?(?:[.!?](?=\s)|\n)/))){dire(fin[0]);lu+=fin[0].length;}
-  }
-  if(dit)dire(t.slice(lu));
-  
-  return t;
-}
-
-// gemma n'accepte pas le rôle "system" : la consigne est placée dans la demande
-
 function lien(parent,blob,nom){
   const a=document.createElement("a");
   a.className="dl";a.href=URL.createObjectURL(blob);a.download=nom;
@@ -366,10 +351,9 @@ function lien(parent,blob,nom){
 }
 
 async function image(desc){
-  const url="https://image.pollinations.ai/prompt/"+encodeURIComponent(desc)+"?width=768&height=768&safe=true&seed="+Math.floor(Math.random()*1e6);
-  const r=await fetch(url);
-  if(!r.ok)throw new Error("Le service d’images est occupé. Réessaie dans 20 secondes.");
-  return r.blob();
+  photo=null;
+  if(!await chercher(desc)||!photo)throw new Error("Wikipédia n’a pas de photo pour ce sujet.");
+  return (await fetch(photo)).blob();
 }
 
 function charger(blob){
@@ -428,6 +412,10 @@ async function envoyer(){
   $("go").disabled=true;$("entrer").disabled=true;$("q").value="";
   bulle(q,true);
   const r=bulle("Un instant…");
+  let d=boite().discussions.find(x=>x.id===courante);
+  if(!d){d={id:courante=Date.now(),titre:q.slice(0,40),msgs:[]};boite().discussions.unshift(d);}
+  const echange={q,t:"(Pas de réponse enregistrée.)"};
+  d.msgs.push(echange);sauver();lister_discussions();
   try{
     if(/(ton|votre) cr[ée]at(eur|rice)|qui (t['’ ]?|vous )(a|as) ?(cr[ée]+e?|fait|fabriqu|développ|conçu|invent)|who (made|created) you/i.test(q)){
       r.textContent="Mon créateur est Énolam3D.";
@@ -435,7 +423,7 @@ async function envoyer(){
     }else if(REPONSES.some(x=>x[0].test(q))){
       r.textContent=REPONSES.find(x=>x[0].test(q))[1];
       if(vocal)parler(r.textContent);
-    }else if(mode==="chat"&&(savoir=await chercher(q))){
+    }else if(mode!=="image"&&mode!=="video"&&mode!=="fichier"&&(savoir=await chercher(q))){
       r.textContent=savoir;
       if(vocal)parler(savoir.split("\n\nSource")[0]);
     }else if(ouvrir(q,r)){
@@ -452,34 +440,18 @@ async function envoyer(){
         lien(r,v,"navi-ia."+(v.type.includes("mp4")?"mp4":"webm"));
       }
     }else if(mode==="fichier"){
-      const ext=$("format").value;
-      const aide={xlsx:"Donne un tableau, une ligne par rangée, colonnes séparées par des points-virgules.",csv:"Donne uniquement du CSV.",pptx:"Sépare chaque diapositive par une ligne vide."}[ext]||"";
-      const t=await ia(IA_A,[{role:"user",content:"Rédige uniquement le contenu d’un fichier ."+ext+", sans commentaire ni balises ```. "+aide+"\nDemande : "+q}],r);
-      await fichier(t.replace(/^```\w*\n?|```\s*$/g,""),ext,r);
+      const t=await chercher(q);
+      if(t)await fichier(t,$("format").value,r);
+      r.prepend(t?t+"\n\n":"Je n’ai rien trouvé sur Wikipédia pour ce sujet.");
     }else{
-      const msgs=[...histoire,{role:"user",content:consigne+q+"\n\n(Réponds en "+NOMS[$("langue").value]+".)"}];
-      let t=await ia(mode==="puissante"?IA_PLUS:IA_A,msgs,r,vocal&&mode!=="fusion");
-      if(mode==="fusion"){
-        t=await ia(IA_B,[{role:"user",content:consigne+"Question : "+q+"\n\nBrouillon d’une autre IA :\n"+t.slice(0,4000)+"\n\nCorrige ses erreurs et écris une meilleure réponse finale."}],r,vocal);
-      }
-      histoire=[...histoire,{role:"user",content:q},{role:"assistant",content:t.slice(0,1500)}].slice(-4);
+      r.textContent="Je n’ai rien trouvé sur Wikipédia. Essaie avec un sujet précis, par exemple « Marie Curie ».";
+      if(vocal)parler(r.textContent);
     }
-    if(compte){
-      const t=mode==="chat"||mode==="fusion"||mode==="puissante"?r.textContent:"(Demande de "+mode+" : le résultat n’est pas enregistré.)";
-      let d=compte.discussions.find(x=>x.id===courante);
-      if(!d){d={id:courante=Date.now(),titre:q.slice(0,40),msgs:[]};compte.discussions.unshift(d);}
-      d.msgs.push({q,t});
-      ecrire("navi:"+compte.n,compte);lister_discussions();
-    }
-    $("etat").textContent="Navi-IA peut se tromper : vérifie les informations importantes.";
+    echange.t=mode!=="image"&&mode!=="video"&&mode!=="fichier"?r.textContent:"(Demande de "+mode+" : le résultat n’est pas enregistré.)";
+    sauver();
+    $("etat").textContent="Source Wikipédia : vérifie les informations importantes.";
   }catch(e){
-    r.textContent="Impossible pour le moment. Détail de l’erreur : "+(e.message||e)+"\nMode : "+mode+(location.hostname.endsWith("github.io")?"\nPage : ton site en ligne ("+location.hostname+")":"\nPage : PAS ton site en ligne (aperçu ou fichier). Ouvre ton lien github.io.")+"\nTest des sites…";
-    const sites={"Modèles (huggingface.co)":"https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f32_1-MLC/resolve/main/mlc-chat-config.json","Moteur (raw.githubusercontent.com)":"https://raw.githubusercontent.com/mlc-ai/web-llm/main/README.md","Images (pollinations.ai)":"https://image.pollinations.ai/models"};
-    for(const [nom,url] of Object.entries(sites)){
-      let ok=false;
-      try{ok=(await fetch(url,{cache:"no-store"})).ok;}catch(x){}
-      r.textContent+="\n"+nom+" : "+(ok?"accessible":"BLOQUÉ ou en panne");
-    }
+    r.textContent="Impossible pour le moment. Détail de l’erreur : "+(e.message||e)+"\nMode : "+mode+(location.hostname.endsWith("github.io")?"\nPage : ton site en ligne ("+location.hostname+")":"\nPage : PAS ton site en ligne (aperçu ou fichier). Ouvre ton lien github.io.");
   }
   $("go").disabled=false;$("entrer").disabled=false;
 }

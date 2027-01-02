@@ -93,7 +93,7 @@ const IA_PLUS="Llama-3.2-3B-Instruct-q4f32_1-MLC";
 const IA_B="gemma-2-2b-it-q4f32_1-MLC";
 let moteur, charge="", histoire=[], suivi;
 
-let consigne="Tu es Navi-IA. Réponds directement, sans introduction, en 120 mots environ.\n\n";
+let consigne="Tu es Navi-IA. Réponds complètement mais sans longueur inutile, sans introduction, et termine toujours tes phrases.\n\n";
 let compte=null;
 const lire=c=>{try{return JSON.parse(localStorage.getItem(c));}catch(e){return null;}};
 const ecrire=(c,v)=>{try{localStorage.setItem(c,JSON.stringify(v));}catch(e){$("info").textContent="Ce navigateur ne permet pas d’enregistrer.";}};
@@ -104,7 +104,7 @@ function appliquer(){
   const p=compte.prefs,[f,a]=mois[p.couleur===""?new Date().getMonth():p.couleur];
   document.documentElement.style.setProperty("--fond",f);
   document.documentElement.style.setProperty("--accent",a);
-  consigne=p.longueur==="longue"?base:"Tu es Navi-IA. Réponds directement, sans introduction, en 120 mots environ.\n\n";
+  consigne=p.longueur==="longue"?base:"Tu es Navi-IA. Réponds complètement mais sans longueur inutile, sans introduction, et termine toujours tes phrases.\n\n";
   const nom=p.affiche||compte.n;
   $("nom").textContent="Bonjour "+nom;
   $("rond").style.backgroundImage=p.photo?"url("+p.photo+")":"";
@@ -297,6 +297,28 @@ addEventListener("scroll",fleche);
 new ResizeObserver(fleche).observe($("chat"));
 $("bas").onclick=descendre;
 
+// Réponses instantanées : ajoute les tiennes sur le même modèle
+const REPONSES=[
+  [/^(bonjour|salut|coucou)[ !.]*$/i,"Bonjour ! Comment puis-je t’aider ?"],
+  [/^merci( beaucoup)?[ !.]*$/i,"Avec plaisir !"],
+  [/qui es[- ]tu|tu es qui|comment t['’]appelles/i,"Je suis Navi-IA, une assistante créée par Énolam3D."],
+  [/que (sais|peux)[- ]tu faire/i,"Je peux discuter, parler, créer des images, de courtes vidéos animées et des fichiers."],
+  [/plante.*rouges?[- ]gorges?/i,"Pour attirer les rouges-gorges, plante du lierre, du sureau noir, du cornouiller sanguin ou du houx. Ils offrent un abri et des baies. Laisse aussi un coin de feuilles mortes, où ils cherchent des insectes et des vers."]
+];
+// Questions de connaissance : réponse tirée de Wikipédia
+let savoir;
+async function chercher(q){
+  const m=q.match(/^(?:qui (?:est|était|etait)|c['’]est quoi|qu['’]est[- ]ce qu(?:e |['’])(?:c['’]est )?|définis|parle[- ]moi d(?:e |['’]))\s*(.+?)\s*\??$/i);
+  if(!m)return null;
+  const sujet=m[1].replace(/^(un |une |le |la |les |l['’])/i,"");
+  if(/^(toi|ton |ta |mon |ma |mes )/i.test(sujet))return null;
+  const site="https://"+$("langue").value.slice(0,2)+".wikipedia.org";
+  try{
+    const j=await (await fetch(site+"/w/api.php?action=query&generator=search&gsrlimit=1&prop=extracts&exintro&explaintext&format=json&origin=*&gsrsearch="+encodeURIComponent(sujet))).json();
+    const page=Object.values(j.query.pages)[0];
+    return page.extract?page.extract+"\n\nSource : Wikipédia, article « "+page.title+" » ("+site+"/?curid="+page.pageid+")":null;
+  }catch(e){return null;}
+}
 function bulle(texte,moi){
   const d=document.createElement("div");
   if(moi)d.className="moi";
@@ -321,7 +343,7 @@ async function ia(modele,messages,cible,dit){
   if(gpu?.features.has("shader-f16"))modele=modele.replace("q4f32","q4f16");
   if(charge!==modele){charge="";await moteur.reload(modele);charge=modele;}
   $("etat").textContent="Navi-IA écrit…";
-  const flux=await moteur.chat.completions.create({messages,stream:true,max_tokens:1200,temperature:0.6});
+  const flux=await moteur.chat.completions.create({messages,stream:true,max_tokens:2000,temperature:0.6});
   let t="",lu=0;
   if(dit&&synth)synth.cancel();
   
@@ -410,6 +432,12 @@ async function envoyer(){
     if(/(ton|votre) cr[ée]at(eur|rice)|qui (t['’ ]?|vous )(a|as) ?(cr[ée]+e?|fait|fabriqu|développ|conçu|invent)|who (made|created) you/i.test(q)){
       r.textContent="Mon créateur est Énolam3D.";
       if(vocal)parler(r.textContent);
+    }else if(REPONSES.some(x=>x[0].test(q))){
+      r.textContent=REPONSES.find(x=>x[0].test(q))[1];
+      if(vocal)parler(r.textContent);
+    }else if(mode==="chat"&&(savoir=await chercher(q))){
+      r.textContent=savoir;
+      if(vocal)parler(savoir.split("\n\nSource")[0]);
     }else if(ouvrir(q,r)){
       if(vocal)parler(r.textContent);
     }else if(mode==="image"||mode==="video"){
